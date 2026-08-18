@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>歴史的仮名遣い → 官話 → 韓国語 対応関係</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<style>
+  :root{
+    --bg: #F7F6F2;
+    --panel: #FFFFFF;
+    --border: #E0DDD3;
+    --text: #2B2A26;
+    --text-muted: #8A867A;
+    --kana: #D85A30;
+    --kana-dark: #712B13;
+    --md: #1D9E75;
+    --md-dark: #085041;
+    --kr: #BA7517;
+    --kr-dark: #633806;
+    --accent: #3C3489;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family: -apple-system, "Hiragino Kaku Gothic ProN", "Yu Gothic", "Segoe UI", sans-serif;
+  }
+  header{
+    padding:20px 28px 14px; border-bottom:1px solid var(--border); background:var(--panel);
+  }
+  header h1{ margin:0 0 4px; font-size:19px; font-weight:600; }
+  header p{ margin:0; font-size:13px; color:var(--text-muted); line-height:1.6; }
+  .legend{ display:flex; gap:18px; margin-top:10px; font-size:12px; color:var(--text-muted); }
+  .legend span{ display:inline-flex; align-items:center; gap:6px; }
+  .swatch{ width:11px; height:11px; border-radius:3px; display:inline-block; }
+
+  .layout{ display:flex; align-items:flex-start; }
+
+  aside{
+    width:250px; flex:none; background:var(--panel); border-right:1px solid var(--border);
+    height: calc(100vh - 96px); overflow-y:auto; padding:14px;
+  }
+  aside h2{ font-size:13px; margin:0 0 8px; color:var(--text-muted); font-weight:600; }
+  #search{
+    width:100%; padding:7px 9px; border:1px solid var(--border); border-radius:6px;
+    font-size:13px; margin-bottom:8px; background:var(--bg); color:var(--text);
+  }
+  .btnrow{ display:flex; gap:6px; margin-bottom:10px; }
+  .btnrow button{
+    flex:1; padding:5px 0; font-size:11px; border:1px solid var(--border); border-radius:6px;
+    background:var(--panel); color:var(--text); cursor:pointer;
+  }
+  .btnrow button:hover{ background:var(--bg); }
+  .kana-item{
+    display:flex; align-items:center; gap:7px; padding:4px 4px; font-size:13px; cursor:pointer;
+    border-radius:5px;
+  }
+  .kana-item:hover{ background:var(--bg); }
+  .kana-item .cnt{ margin-left:auto; font-size:11px; color:var(--text-muted); }
+  .kana-item.hidden{ display:none; }
+
+  main{ flex:1; padding:16px 20px; overflow-x:auto; }
+  #status{ font-size:12px; color:var(--text-muted); margin-bottom:8px; }
+  svg{ display:block; }
+  .node-label{ font-size:11px; fill:var(--text); }
+  .col-header{ font-size:12px; font-weight:600; fill:var(--text-muted); }
+  .link{ transition: opacity .15s; cursor:pointer; }
+  .link:hover{ opacity:.85 !important; }
+
+  #tooltip{
+    position:fixed; pointer-events:none; background:#2B2A26; color:#F7F6F2;
+    padding:8px 11px; border-radius:6px; font-size:12px; line-height:1.6;
+    opacity:0; transition:opacity .1s; z-index:10; max-width:240px;
+  }
+  #empty{ padding:40px; color:var(--text-muted); font-size:13px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>歴史的仮名遣い → 官話ピンイン → 韓国語(ハングル) 対応関係</h1>
+  <p>常用漢字「ん」一覧の相関ルール（207ルール／446字）を可視化。帯の太さ＝該当する漢字の数。左のリストで見るグループを絞り込めます。</p>
+  <div class="legend">
+    <span><i class="swatch" style="background:var(--kana)"></i>歴史的仮名遣い</span>
+    <span><i class="swatch" style="background:var(--md)"></i>官話ピンイン</span>
+    <span><i class="swatch" style="background:var(--kr)"></i>韓国語</span>
+  </div>
+</header>
+
+<div class="layout">
+  <aside>
+    <h2>仮名グループを選択</h2>
+    <input id="search" type="text" placeholder="仮名で検索（例: カン）">
+    <div class="btnrow">
+      <button id="btnTop15">上位15</button>
+      <button id="btnAll">すべて</button>
+      <button id="btnNone">解除</button>
+    </div>
+    <div id="kanaList"></div>
+  </aside>
+
+  <main>
+    <div id="status"></div>
+    <div id="chartWrap"></div>
+  </main>
+</div>
+
+<div id="tooltip"></div>
+
+<script>
+const RAW = [{"kana": "アム", "md": "an", "kr": "am", "count": 1, "confidence": 1.0, "lift": 222.0, "support": 0.0023}, {"kana": "アン", "md": "xing", "kr": "hang", "count": 1, "confidence": 1.0, "lift": 444.0, "support": 0.0023}, {"kana": "アン", "md": "an", "kr": "an", "count": 2, "confidence": 1.0, "lift": 74.0, "support": 0.0045}, {"kana": "イム", "md": "yin", "kr": "eum", "count": 2, "confidence": 1.0, "lift": 74.0, "support": 0.0045}, {"kana": "ウン", "md": "yun", "kr": "un", "count": 2, "confidence": 1.0, "lift": 222.0, "support": 0.0045}, {"kana": "エム", "md": "yan", "kr": "yeom", "count": 3, "confidence": 1.0, "lift": 148.0, "support": 0.0068}, {"kana": "エン", "md": "qian", "kr": "yeon", "count": 1, "confidence": 1.0, "lift": 55.5, "support": 0.0023}, {"kana": "エン", "md": "yan", "kr": "yeon", "count": 4, "confidence": 1.0, "lift": 55.5, "support": 0.009}, {"kana": "オム", "md": "yin", "kr": "eum", "count": 1, "confidence": 1.0, "lift": 74.0, "support": 0.0023}, {"kana": "オン", "md": "en", "kr": "eun", "count": 1, "confidence": 1.0, "lift": 148.0, "support": 0.0023}, {"kana": "カム", "md": "kan", "kr": "gam", "count": 1, "confidence": 1.0, "lift": 44.4, "support": 0.0023}, {"kana": "カム", "md": "gan", "kr": "gam", "count": 3, "confidence": 1.0, "lift": 44.4, "support": 0.0068}, {"kana": "カン", "md": "wan", "kr": "wan", "count": 1, "confidence": 1.0, "lift": 88.8, "support": 0.0023}, {"kana": "カン", "md": "qian", "kr": "geon", "count": 1, "confidence": 1.0, "lift": 63.4, "support": 0.0023}, {"kana": "カン", "md": "hai", "kr": "hwan", "count": 1, "confidence": 1.0, "lift": 55.5, "support": 0.0023}, {"kana": "カン", "md": "huan", "kr": "hwan", "count": 2, "confidence": 1.0, "lift": 55.5, "support": 0.0045}, {"kana": "カン", "md": "gan", "kr": "gan", "count": 3, "confidence": 1.0, "lift": 44.4, "support": 0.0068}, {"kana": "カン", "md": "kuan", "kr": "gwan", "count": 1, "confidence": 1.0, "lift": 37.0, "support": 0.0023}, {"kana": "カン", "md": "guan", "kr": "gwan", "count": 1, "confidence": 1.0, "lift": 37.0, "support": 0.0023}, {"kana": "カン", "md": "han", "kr": "han", "count": 4, "confidence": 0.8, "lift": 50.7, "support": 0.009}, {"kana": "カン", "md": "kan", "kr": "gan", "count": 2, "confidence": 0.667, "lift": 29.6, "support": 0.0045}, {"kana": "カン", "md": "jian", "kr": "gan", "count": 2, "confidence": 0.667, "lift": 29.6, "support": 0.0045}, {"kana": "ガン", "md": "an", "kr": "an", "count": 1, "confidence": 1.0, "lift": 74.0, "support": 0.0023}, {"kana": "ガン", "md": "yan", "kr": "an", "count": 2, "confidence": 0.667, "lift": 49.3, "support": 0.0045}, {"kana": "キム", "md": "qin", "kr": "geum", "count": 1, "confidence": 1.0, "lift": 55.5, "support": 0.0023}, {"kana": "キム", "md": "jin", "kr": "geum", "count": 4, "confidence": 1.0, "lift": 55.5, "support": 0.009}, {"kana": "キン", "md": "jun", "kr": "gyun", "count": 1, "confidence": 1.0, "lift": 222.0, "support": 0.0023}, {"kana": "キン", "md": "qin", "kr": "geun", "count": 1, "confidence": 1.0, "lift": 55.5, "support": 0.0023}, {"kana": "キン", "md": "jin", "kr": "geun", "count": 5, "confidence": 0.625, "lift": 34.7, "support": 0.0113}, {"kana": "ギム", "md": "yin", "kr": "eum", "count": 1, "confidence": 1.0, "lift": 74.0, "support": 0.0023}, {"kana": "ギン", "md": "yin", "kr": "eun", "count": 1, "confidence": 1.0, "lift": 148.0, "support": 0.0023}, {"kana": "クワン", "md": "fou", "kr": "gwan", "count": 1, "confidence": 1.0, "lift": 37.0, "support": 0.0023}, {"kana": "クワン", "md": "kuan", "kr": "gwan", "count": 1, "confidence": 1.0, "lift": 37.0, "support": 0.0023}, {"kana": "クワン", "md": "guan", "kr": "gwan", "count": 8, "confidence": 1.0, "lift": 37.0, "support": 0.018}, {"kana": "クワン", "md": "huan", "kr": "hwan", "count": 3, "confidence": 0.75, "lift": 41.6, "support": 0.0068}, {"kana": "クヰン", "md": "jun", "kr": "gyun", "count": 1, "confidence": 1.0, "lift": 222.0, "support": 0.0023}, {"kana": "クヱン", "md": "xian", "kr": "hyeon", "count": 1, "confidence": 1.0, "lift": 55.5, "support": 0.0023}, {"kana": "クヱン", "md": "quan", "kr": "gwon", "count": 2, "confidence": 0.667, "lift": 59.2, "support": 0.0045}, {"kana": "クン", "md": "jun", "kr": "gun", "count": 1, "confidence": 1.0, "lift": 148.0, "support": 0.0023}, {"kana": "クン", "md": "xun", "kr": "hun", "count": 3, "confidence": 1.0, "lift": 148.0, "support": 0.0068}, {"kana": "グワン", "md": "yuan", "kr": "won", "count": 1, "confidence": 1.0, "lift": 34.2, "support": 0.0023}, {"kana": "グワン", "md": "wan", "kr": "wan", "count": 2, "confidence": 0.667, "lift": 59.2, "support": 0.0045}, {"kana": "グヱン", "md": "xuan", "kr": "hyeon", "count": 1, "confidence": 1.0, "lift": 55.5, "support": 0.0023}, {"kana": "グヱン", "md": "huan", "kr": "hwan", "count": 1, "confidence": 1.0, "lift": 55.5, "support": 0.0023}, {"kana": "グヱン", "md": "yuan", "kr": "won", "count": 3, "confidence": 1.0, "lift": 34.2, "support": 0.0068}, {"kana": "グン", "md": "qun", "kr": "gun", "count": 1, "confidence": 1.0, "lift": 148.0, "support": 0.0023}, {"kana": "グン", "md": "jun", "kr": "gun", "count": 1, "confidence": 1.0, "lift": 148.0, "support": 0.0023}, {"kana": "ケム", "md": "xian", "kr": "heom", "count": 1, "confidence": 1.0, "lift": 222.0, "support": 0.0023}, {"kana": "ケム", "md": "qian", "kr": "gyeom", "count": 1, "confidence": 1.0, "lift": 222.0, "support": 0.0023}, {"kana": "ケム", "md": "jian", "kr": "geom", "count": 2, "confidence": 0.667, "lift": 98.7, "support": 0.0045}, {"kana": "ケン", "md": "quan", "kr": "gwon", "count": 2, "confidence": 1.0, "lift": 88.8, "support": 0.0045}, {"kana": "ケン", "md": "juan", "kr": "gyeon", "count": 1, "confidence": 1.0, "lift": 63.4, "support": 0.0023}, {"kana": "ケン", "md": "qian", "kr": "gyeon", "count": 1, "confidence": 1.0, "lift": 63.4, "support": 0.0023}, {"kana": "ゲン", "md": "jian", "kr": "gam", "count": 1, "confidence": 1.0, "lift": 44.4, "support": 0.0023}, {"kana": "ゲン", "md": "xian", "kr": "hyeon", "count": 3, "confidence": 0.6, "lift": 33.3, "support": 0.0068}, {"kana": "コム", "md": "jin", "kr": "geum", "count": 2, "confidence": 1.0, "lift": 55.5, "support": 0.0045}, {"kana": "コン", "md": "kun", "kr": "gon", "count": 2, "confidence": 1.0, "lift": 222.0, "support": 0.0045}, {"kana": "コン", "md": "hun", "kr": "hon", "count": 3, "confidence": 1.0, "lift": 148.0, "support": 0.0068}, {"kana": "コン", "md": "xian", "kr": "heon", "count": 1, "confidence": 1.0, "lift": 111.0, "support": 0.0023}, {"kana": "コン", "md": "jian", "kr": "geon", "count": 1, "confidence": 1.0, "lift": 63.4, "support": 0.0023}, {"kana": "コン", "md": "gen", "kr": "geun", "count": 1, "confidence": 1.0, "lift": 55.5, "support": 0.0023}, {"kana": "コン", "md": "ken", "kr": "gan", "count": 2, "confidence": 1.0, "lift": 44.4, "support": 0.0045}, {"kana": "コン", "md": "gan", "kr": "gam", "count": 1, "confidence": 1.0, "lift": 44.4, "support": 0.0023}, {"kana": "ゴム", "md": "yan", "kr": "eom", "count": 1, "confidence": 1.0, "lift": 222.0, "support": 0.0023}, {"kana": "ゴン", "md": "yan", "kr": "eon", "count": 1, "confidence": 1.0, "lift": 222.0, "support": 0.0023}, {"kana": "ゴン", "md": "quan", "kr": "gwon", "count": 1, "confidence": 1.0, "lift": 88.8, "support": 0.0023}, {"kana": "ゴン", "md": "qin", "kr": "geun", "count": 1, "confidence": 1.0, "lift": 55.5, "support": 0.0023}, {"kana": "サム", "md": "san", "kr": "sam", "count": 1, "confidence": 1.0, "lift": 148.0, "support": 0.0023}, {"kana": "サン", "md": "can", "kr": "cham", "count": 1, "confidence": 1.0, "lift": 444.0, "support": 0.0023}, {"kana": "サン", "md": "zan", "kr": "chan", "count": 1, "confidence": 1.0, "lift": 444.0, "support": 0.0023}, {"kana": "サン", "md": "zhan", "kr": "jan", "count": 1, "confidence": 1.0, "lift": 222.0, "support": 0.0023}, {"kana": "サン", "md": "suan", "kr": "san", "count": 2, "confidence": 1.0, "lift": 74.0, "support": 0.0045}, {"kana": "サン", "md": "chan", "kr": "san", "count": 1, "confidence": 1.0, "lift": 74.0, "support": 0.0023}, {"kana": "サン", "md": "san", "kr": "san", "count": 2, "confidence": 1.0, "lift": 74.0, "support": 0.0045}, {"kana": "サン", "md": "shan", "kr": "san", "count": 1, "confidence": 1.0, "lift": 74.0, "support": 0.0023}, {"kana": "ザン", "md": "can", "kr": "jan", "count": 1, "confidence": 1.0, "lift": 222.0, "support": 0.0023}, {"kana": "ザン", "md": "zan", "kr": "jam", "count": 1, "confidence": 1.0, "lift": 148.0, "support": 0.0023}, {"kana": "シム", "md": "sen", "kr": "sam", "count": 1, "confidence": 1.0, "lift": 148.0, "support": 0.0023}, {"kana": "シム", "md": "qin", "kr": "chim", "count": 1, "confidence": 1.0, "lift": 111.0, "support": 0.0023}, {"kana": "シム", "md": "zhen", "kr": "chim", "count": 1, "confidence": 1.0, "lift": 111.0, "support": 0.0023}, {"kana": "シム", "md": "jin", "kr": "chim", "count": 1, "confidence": 1.0, "lift": 111.0, "support": 0.0023}, {"kana": "シム", "md": "xin", "kr": "sim", "count": 2, "confidence": 1.0, "lift": 63.4, "support": 0.0045}, {"kana": "シム", "md": "shen", "kr": "sim", "count": 1, "confidence": 1.0, "lift": 63.4, "support": 0.0023}, {"kana": "シュン", "md": "jun", "kr": "jun", "count": 1, "confidence": 1.0, "lift": 444.0, "support": 0.0023}, {"kana": "シュン", "md": "shun", "kr": "sun", "count": 1, "confidence": 1.0, "lift": 49.3, "support": 0.0023}, {"kana": "シュン", "md": "xun", "kr": "sun", "count": 1, "confidence": 1.0, "lift": 49.3, "support": 0.0023}, {"kana": "シユン", "md": "chun", "kr": "chun", "count": 1, "confidence": 1.0, "lift": 444.0, "support": 0.0023}, {"kana": "シン", "md": "qing", "kr": "cheong", "count": 1, "confidence": 1.0, "lift": 444.0, "support": 0.0023}, {"kana": "シン", "md": "chun", "kr": "jin", "count": 1, "confidence": 1.0, "lift": 37.0, "support": 0.0023}, {"kana": "シン", "md": "zhen", "kr": "jin", "count": 4, "confidence": 1.0, "lift": 37.0, "support": 0.009}, {"kana": "シン", "md": "jin", "kr": "jin", "count": 2, "confidence": 1.0, "lift": 37.0, "support": 0.0045}, {"kana": "シン", "md": "chen", "kr": "sin", "count": 1, "confidence": 1.0, "lift": 29.6, "support": 0.0023}, {"kana": "シン", "md": "xin", "kr": "sin", "count": 4, "confidence": 1.0, "lift": 29.6, "support": 0.009}, {"kana": "シン", "md": "shen", "kr": "sin", "count": 7, "confidence": 0.875, "lift": 25.9, "support": 0.0158}, {"kana": "ジム", "md": "xun", "kr": "sim", "count": 1, "confidence": 1.0, "lift": 63.4, "support": 0.0023}, {"kana": "ジム", "md": "shen", "kr": "sim", "count": 1, "confidence": 1.0, "lift": 63.4, "support": 0.0023}, {"kana": "ジュン", "md": "shun", "kr": "sun", "count": 1, "confidence": 1.0, "lift": 49.3, "support": 0.0023}, {"kana": "ジュン", "md": "chun", "kr": "sun", "count": 1, "confidence": 1.0, "lift": 49.3, "support": 0.0023}, {"kana": "ジュン", "md": "dun", "kr": "sun", "count": 1, "confidence": 1.0, "lift": 49.3, "support": 0.0023}, {"kana": "ジュン", "md": "xun", "kr": "sun", "count": 4, "confidence": 1.0, "lift": 49.3, "support": 0.009}, {"kana": "ジユン", "md": "run", "kr": "yun", "count": 1, "confidence": 1.0, "lift": 444.0, "support": 0.0023}, {"kana": "ジン", "md": "ren", "kr": "in", "count": 3, "confidence": 1.0, "lift": 44.4, "support": 0.0068}, {"kana": "ジン", "md": "jin", "kr": "jin", "count": 1, "confidence": 1.0, "lift": 37.0, "support": 0.0023}, {"kana": "ジン", "md": "chen", "kr": "sin", "count": 1, "confidence": 1.0, "lift": 29.6, "support": 0.0023}, {"kana": "ジン", "md": "shen", "kr": "sin", "count": 2, "confidence": 1.0, "lift": 29.6, "support": 0.0045}, {"kana": "スン", "md": "cun", "kr": "chon", "count": 1, "confidence": 1.0, "lift": 222.0, "support": 0.0023}, {"kana": "セム", "md": "xian", "kr": "seom", "count": 1, "confidence": 1.0, "lift": 444.0, "support": 0.0023}, {"kana": "セム", "md": "qian", "kr": "jam", "count": 1, "confidence": 1.0, "lift": 148.0, "support": 0.0023}, {"kana": "セム", "md": "zhan", "kr": "jeom", "count": 1, "confidence": 1.0, "lift": 88.8, "support": 0.0023}, {"kana": "セン", "md": "xi", "kr": "seon", "count": 1, "confidence": 1.0, "lift": 29.6, "support": 0.0023}, {"kana": "セン", "md": "shan", "kr": "seon", "count": 1, "confidence": 1.0, "lift": 29.6, "support": 0.0023}, {"kana": "セン", "md": "xuan", "kr": "seon", "count": 3, "confidence": 1.0, "lift": 29.6, "support": 0.0068}, {"kana": "セン", "md": "xian", "kr": "seon", "count": 5, "confidence": 1.0, "lift": 29.6, "support": 0.0113}, {"kana": "セン", "md": "shuan", "kr": "jeon", "count": 1, "confidence": 1.0, "lift": 24.7, "support": 0.0023}, {"kana": "セン", "md": "zhuan", "kr": "jeon", "count": 1, "confidence": 1.0, "lift": 24.7, "support": 0.0023}, {"kana": "セン", "md": "zhan", "kr": "jeon", "count": 1, "confidence": 1.0, "lift": 24.7, "support": 0.0023}, {"kana": "セン", "md": "qian", "kr": "cheon", "count": 3, "confidence": 0.75, "lift": 41.6, "support": 0.0068}, {"kana": "ゼン", "md": "jian", "kr": "jeom", "count": 1, "confidence": 1.0, "lift": 88.8, "support": 0.0023}, {"kana": "ゼン", "md": "ran", "kr": "yeon", "count": 1, "confidence": 1.0, "lift": 55.5, "support": 0.0023}, {"kana": "ゼン", "md": "chan", "kr": "seon", "count": 1, "confidence": 1.0, "lift": 29.6, "support": 0.0023}, {"kana": "ゼン", "md": "shan", "kr": "seon", "count": 3, "confidence": 1.0, "lift": 29.6, "support": 0.0068}, {"kana": "ゼン", "md": "quan", "kr": "jeon", "count": 1, "confidence": 1.0, "lift": 24.7, "support": 0.0023}, {"kana": "ゼン", "md": "qian", "kr": "jeon", "count": 1, "confidence": 1.0, "lift": 24.7, "support": 0.0023}, {"kana": "ソン", "md": "zun", "kr": "jon", "count": 1, "confidence": 1.0, "lift": 148.0, "support": 0.0023}, {"kana": "ソン", "md": "sun", "kr": "son", "count": 2, "confidence": 1.0, "lift": 148.0, "support": 0.0045}, {"kana": "ソン", "md": "xun", "kr": "son", "count": 1, "confidence": 1.0, "lift": 148.0, "support": 0.0023}, {"kana": "ゾン", "md": "cun", "kr": "jon", "count": 1, "confidence": 1.0, "lift": 148.0, "support": 0.0023}, {"kana": "タム", "md": "tan", "kr": "tam", "count": 1, "confidence": 1.0, "lift": 444.0, "support": 0.0023}, {"kana": "タム", "md": "dan", "kr": "dam", "count": 2, "confidence": 1.0, "lift": 88.8, "support": 0.0045}, {"kana": "タン", "md": "zhan", "kr": "tan", "count": 1, "confidence": 1.0, "lift": 88.8, "support": 0.0023}, {"kana": "タン", "md": "duan", "kr": "dan", "count": 3, "confidence": 1.0, "lift": 37.0, "support": 0.0068}, {"kana": "タン", "md": "tan", "kr": "tan", "count": 2, "confidence": 0.667, "lift": 59.2, "support": 0.0045}, {"kana": "タン", "md": "dan", "kr": "dan", "count": 3, "confidence": 0.6, "lift": 22.2, "support": 0.0068}, {"kana": "ダム", "md": "nan", "kr": "nam", "count": 1, "confidence": 1.0, "lift": 88.8, "support": 0.0023}, {"kana": "ダム", "md": "tan", "kr": "dam", "count": 1, "confidence": 1.0, "lift": 88.8, "support": 0.0023}, {"kana": "ダン", "md": "nuan", "kr": "nan", "count": 1, "confidence": 1.0, "lift": 88.8, "support": 0.0023}, {"kana": "ダン", "md": "dan", "kr": "tan", "count": 1, "confidence": 1.0, "lift": 88.8, "support": 0.0023}, {"kana": "ダン", "md": "tuan", "kr": "dan", "count": 1, "confidence": 1.0, "lift": 37.0, "support": 0.0023}, {"kana": "ダン", "md": "duan", "kr": "dan", "count": 2, "confidence": 1.0, "lift": 37.0, "support": 0.0045}, {"kana": "ダン", "md": "tan", "kr": "dan", "count": 1, "confidence": 1.0, "lift": 37.0, "support": 0.0023}, {"kana": "チム", "md": "zhen", "kr": "jim", "count": 1, "confidence": 1.0, "lift": 444.0, "support": 0.0023}, {"kana": "チム", "md": "shen", "kr": "sim", "count": 1, "confidence": 1.0, "lift": 63.4, "support": 0.0023}, {"kana": "チン", "md": "chen", "kr": "jin", "count": 1, "confidence": 1.0, "lift": 37.0, "support": 0.0023}, {"kana": "チン", "md": "zhen", "kr": "jin", "count": 2, "confidence": 1.0, "lift": 37.0, "support": 0.0045}, {"kana": "ヂン", "md": "zhen", "kr": "jin", "count": 1, "confidence": 1.0, "lift": 37.0, "support": 0.0023}, {"kana": "テム", "md": "tian", "kr": "cheom", "count": 1, "confidence": 1.0, "lift": 444.0, "support": 0.0023}, {"kana": "テム", "md": "dian", "kr": "jeom", "count": 2, "confidence": 1.0, "lift": 88.8, "support": 0.0045}, {"kana": "テン", "md": "zhuan", "kr": "jeon", "count": 1, "confidence": 1.0, "lift": 24.7, "support": 0.0023}, {"kana": "テン", "md": "dian", "kr": "jeon", "count": 2, "confidence": 1.0, "lift": 24.7, "support": 0.0045}, {"kana": "テン", "md": "zhan", "kr": "jeon", "count": 1, "confidence": 1.0, "lift": 24.7, "support": 0.0023}, {"kana": "デン", "md": "chuan", "kr": "jeon", "count": 1, "confidence": 1.0, "lift": 24.7, "support": 0.0023}, {"kana": "デン", "md": "tian", "kr": "jeon", "count": 1, "confidence": 1.0, "lift": 24.7, "support": 0.0023}, {"kana": "デン", "md": "dian", "kr": "jeon", "count": 2, "confidence": 1.0, "lift": 24.7, "support": 0.0045}, {"kana": "トン", "md": "dun", "kr": "don", "count": 1, "confidence": 1.0, "lift": 222.0, "support": 0.0023}, {"kana": "トン", "md": "tuan", "kr": "dan", "count": 1, "confidence": 1.0, "lift": 37.0, "support": 0.0023}, {"kana": "ドム", "md": "tan", "kr": "dam", "count": 1, "confidence": 1.0, "lift": 88.8, "support": 0.0023}, {"kana": "ドン", "md": "dun", "kr": "dun", "count": 1, "confidence": 1.0, "lift": 222.0, "support": 0.0023}, {"kana": "ナム", "md": "nan", "kr": "nam", "count": 2, "confidence": 1.0, "lift": 88.8, "support": 0.0045}, {"kana": "ナン", "md": "nan", "kr": "nan", "count": 1, "confidence": 1.0, "lift": 88.8, "support": 0.0023}, {"kana": "ニム", "md": "ren", "kr": "im", "count": 1, "confidence": 1.0, "lift": 222.0, "support": 0.0023}, {"kana": "ニン", "md": "ren", "kr": "in", "count": 3, "confidence": 0.75, "lift": 33.3, "support": 0.0068}, {"kana": "ネム", "md": "nian", "kr": "nyeom", "count": 2, "confidence": 1.0, "lift": 222.0, "support": 0.0045}, {"kana": "ネム", "md": "zhan", "kr": "jeom", "count": 1, "confidence": 1.0, "lift": 88.8, "support": 0.0023}, {"kana": "ネン", "md": "nian", "kr": "nyeon", "count": 1, "confidence": 1.0, "lift": 444.0, "support": 0.0023}, {"kana": "ネン", "md": "ran", "kr": "yeon", "count": 2, "confidence": 1.0, "lift": 55.5, "support": 0.0045}, {"kana": "ハム", "md": "fan", "kr": "beom", "count": 6, "confidence": 1.0, "lift": 63.4, "support": 0.0135}, {"kana": "ハン", "md": "ban", "kr": "ban", "count": 7, "confidence": 0.636, "lift": 21.7, "support": 0.0158}, {"kana": "バン", "md": "man", "kr": "man", "count": 1, "confidence": 1.0, "lift": 63.4, "support": 0.0023}, {"kana": "バン", "md": "wan", "kr": "man", "count": 2, "confidence": 1.0, "lift": 63.4, "support": 0.0045}, {"kana": "バン", "md": "pan", "kr": "ban", "count": 1, "confidence": 1.0, "lift": 34.2, "support": 0.0023}, {"kana": "バン", "md": "ban", "kr": "ban", "count": 1, "confidence": 1.0, "lift": 34.2, "support": 0.0023}, {"kana": "ヒム", "md": "pin", "kr": "pum", "count": 1, "confidence": 1.0, "lift": 444.0, "support": 0.0023}, {"kana": "ヒン", "md": "bang", "kr": "bin", "count": 1, "confidence": 1.0, "lift": 88.8, "support": 0.0023}, {"kana": "ヒン", "md": "bin", "kr": "bin", "count": 1, "confidence": 1.0, "lift": 88.8, "support": 0.0023}, {"kana": "ヒン", "md": "pin", "kr": "bin", "count": 2, "confidence": 1.0, "lift": 88.8, "support": 0.0045}, {"kana": "ビン", "md": "ping", "kr": "byeong", "count": 1, "confidence": 1.0, "lift": 444.0, "support": 0.0023}, {"kana": "ビン", "md": "min", "kr": "min", "count": 1, "confidence": 1.0, "lift": 222.0, "support": 0.0023}, {"kana": "ビン", "md": "pin", "kr": "bin", "count": 1, "confidence": 1.0, "lift": 88.8, "support": 0.0023}, {"kana": "フン", "md": "fen", "kr": "bun", "count": 7, "confidence": 1.0, "lift": 44.4, "support": 0.0158}, {"kana": "ブン", "md": "wen", "kr": "mun", "count": 2, "confidence": 1.0, "lift": 63.4, "support": 0.0045}, {"kana": "ブン", "md": "fen", "kr": "bun", "count": 1, "confidence": 1.0, "lift": 44.4, "support": 0.0023}, {"kana": "ヘン", "md": "pian", "kr": "pyeon", "count": 2, "confidence": 1.0, "lift": 111.0, "support": 0.0045}, {"kana": "ベン", "md": "bian", "kr": "byeon", "count": 2, "confidence": 1.0, "lift": 111.0, "support": 0.0045}, {"kana": "ベン", "md": "mian", "kr": "myeon", "count": 1, "confidence": 1.0, "lift": 88.8, "support": 0.0023}, {"kana": "ボム", "md": "fan", "kr": "beom", "count": 1, "confidence": 1.0, "lift": 63.4, "support": 0.0023}, {"kana": "ボン", "md": "fan", "kr": "beon", "count": 1, "confidence": 1.0, "lift": 88.8, "support": 0.0023}, {"kana": "ボン", "md": "pen", "kr": "bun", "count": 1, "confidence": 1.0, "lift": 44.4, "support": 0.0023}, {"kana": "マン", "md": "man", "kr": "man", "count": 2, "confidence": 1.0, "lift": 63.4, "support": 0.0045}, {"kana": "マン", "md": "wan", "kr": "man", "count": 1, "confidence": 1.0, "lift": 63.4, "support": 0.0023}, {"kana": "ミン", "md": "min", "kr": "min", "count": 1, "confidence": 1.0, "lift": 222.0, "support": 0.0023}, {"kana": "メン", "md": "mian", "kr": "myeon", "count": 4, "confidence": 1.0, "lift": 88.8, "support": 0.009}, {"kana": "モン", "md": "men", "kr": "mun", "count": 1, "confidence": 1.0, "lift": 63.4, "support": 0.0023}, {"kana": "モン", "md": "wen", "kr": "mun", "count": 4, "confidence": 1.0, "lift": 63.4, "support": 0.009}, {"kana": "ラム", "md": "lan", "kr": "nam", "count": 2, "confidence": 0.667, "lift": 59.2, "support": 0.0045}, {"kana": "ラン", "md": "luan", "kr": "nan", "count": 2, "confidence": 1.0, "lift": 88.8, "support": 0.0045}, {"kana": "ラン", "md": "lan", "kr": "nan", "count": 1, "confidence": 1.0, "lift": 88.8, "support": 0.0023}, {"kana": "リム", "md": "lin", "kr": "rim", "count": 2, "confidence": 1.0, "lift": 222.0, "support": 0.0045}, {"kana": "リン", "md": "ling", "kr": "ryeong", "count": 1, "confidence": 1.0, "lift": 444.0, "support": 0.0023}, {"kana": "リン", "md": "lin", "kr": "rin", "count": 1, "confidence": 1.0, "lift": 444.0, "support": 0.0023}, {"kana": "リン", "md": "lun", "kr": "ryun", "count": 2, "confidence": 1.0, "lift": 222.0, "support": 0.0045}, {"kana": "レム", "md": "lian", "kr": "ryeom", "count": 1, "confidence": 1.0, "lift": 444.0, "support": 0.0023}, {"kana": "レン", "md": "lian", "kr": "ryeon", "count": 4, "confidence": 1.0, "lift": 111.0, "support": 0.009}, {"kana": "ロン", "md": "lun", "kr": "non", "count": 1, "confidence": 1.0, "lift": 444.0, "support": 0.0023}, {"kana": "ヰン", "md": "yuan", "kr": "won", "count": 1, "confidence": 1.0, "lift": 34.2, "support": 0.0023}, {"kana": "ヱン", "md": "yuan", "kr": "won", "count": 6, "confidence": 0.857, "lift": 29.3, "support": 0.0135}, {"kana": "ヲン", "md": "wen", "kr": "on", "count": 2, "confidence": 1.0, "lift": 222.0, "support": 0.0045}, {"kana": "ヲン", "md": "yuan", "kr": "won", "count": 2, "confidence": 1.0, "lift": 34.2, "support": 0.0045}];
+
+// --- 仮名グループごとの合計文字数を集計し、多い順に並べる ---
+const kanaTotals = d3.rollup(RAW, v => d3.sum(v, d => d.count), d => d.kana);
+const kanaSorted = Array.from(kanaTotals, ([kana, total]) => ({kana, total}))
+  .sort((a, b) => d3.descending(a.total, b.total));
+
+let selected = new Set(kanaSorted.slice(0, 15).map(d => d.kana));
+
+// --- サイドパネル描画 ---
+const listEl = document.getElementById('kanaList');
+kanaSorted.forEach(d => {
+  const row = document.createElement('label');
+  row.className = 'kana-item';
+  row.dataset.kana = d.kana;
+  row.innerHTML =
+    '<input type="checkbox" data-kana="' + d.kana + '">' +
+    '<span>' + d.kana + '</span>' +
+    '<span class="cnt">' + d.total + '字</span>';
+  listEl.appendChild(row);
+});
+
+function syncCheckboxes(){
+  listEl.querySelectorAll('input[type=checkbox]').forEach(cb => {
+    cb.checked = selected.has(cb.dataset.kana);
+  });
+}
+syncCheckboxes();
+
+listEl.addEventListener('change', e => {
+  if (e.target.tagName !== 'INPUT') return;
+  const k = e.target.dataset.kana;
+  if (e.target.checked) selected.add(k); else selected.delete(k);
+  render();
+});
+
+document.getElementById('search').addEventListener('input', e => {
+  const q = e.target.value.trim();
+  listEl.querySelectorAll('.kana-item').forEach(row => {
+    row.classList.toggle('hidden', q && !row.dataset.kana.includes(q));
+  });
+});
+
+document.getElementById('btnTop15').addEventListener('click', () => {
+  selected = new Set(kanaSorted.slice(0, 15).map(d => d.kana));
+  syncCheckboxes(); render();
+});
+document.getElementById('btnAll').addEventListener('click', () => {
+  selected = new Set(kanaSorted.map(d => d.kana));
+  syncCheckboxes(); render();
+});
+document.getElementById('btnNone').addEventListener('click', () => {
+  selected = new Set();
+  syncCheckboxes(); render();
+});
+
+// --- Sankeyレイアウト（手組み：2ホップぶん） ---
+const UNIT_H = 9;      // 文字数1件あたりの高さ(px)
+const NODE_GAP = 5;    // 同じ列内のノード間の隙間(px)
+const NODE_W = 14;
+const COL_X = [40, 340, 640];
+const MARGIN_TOP = 30;
+
+function layoutColumn(ids, totals){
+  let y = MARGIN_TOP;
+  const pos = new Map();
+  ids.forEach(id => {
+    const h = Math.max(2, totals.get(id) * UNIT_H);
+    pos.set(id, {y0: y, y1: y + h, h});
+    y += h + NODE_GAP;
+  });
+  return {pos, height: y - NODE_GAP + MARGIN_TOP};
+}
+
+function ribbonPath(x0, sy0, sy1, x1, ty0, ty1){
+  const xm = (x0 + x1) / 2;
+  return `M${x0},${sy0} C${xm},${sy0} ${xm},${ty0} ${x1},${ty0} ` +
+         `L${x1},${ty1} C${xm},${ty1} ${xm},${sy1} ${x0},${sy1} Z`;
+}
+
+const tooltip = document.getElementById('tooltip');
+function showTip(html, evt){
+  tooltip.innerHTML = html;
+  tooltip.style.left = (evt.clientX + 14) + 'px';
+  tooltip.style.top = (evt.clientY + 14) + 'px';
+  tooltip.style.opacity = 1;
+}
+function hideTip(){ tooltip.style.opacity = 0; }
+
+function render(){
+  const statusEl = document.getElementById('status');
+  const wrap = document.getElementById('chartWrap');
+  wrap.innerHTML = '';
+
+  const filtered = RAW.filter(d => selected.has(d.kana))
+    .sort((a, b) => (a.kana + a.md + a.kr).localeCompare(b.kana + b.md + b.kr));
+
+  if (filtered.length === 0){
+    statusEl.textContent = '';
+    wrap.innerHTML = '<div id="empty">左のリストから仮名グループを選んでください。</div>';
+    return;
+  }
+  statusEl.textContent =
+    selected.size + ' グループ／' + filtered.length + ' ルール／' +
+    d3.sum(filtered, d => d.count) + ' 字を表示中';
+
+  // 列ごとのノードと合計
+  const kanaIds = Array.from(d3.rollup(filtered, v => d3.sum(v, d => d.count), d => d.kana))
+    .sort((a, b) => d3.descending(a[1], b[1])).map(d => d[0]);
+  const mdIds = Array.from(d3.rollup(filtered, v => d3.sum(v, d => d.count), d => d.md))
+    .sort((a, b) => d3.descending(a[1], b[1])).map(d => d[0]);
+  const krIds = Array.from(d3.rollup(filtered, v => d3.sum(v, d => d.count), d => d.kr))
+    .sort((a, b) => d3.descending(a[1], b[1])).map(d => d[0]);
+
+  const kanaTot = d3.rollup(filtered, v => d3.sum(v, d => d.count), d => d.kana);
+  const mdTot = d3.rollup(filtered, v => d3.sum(v, d => d.count), d => d.md);
+  const krTot = d3.rollup(filtered, v => d3.sum(v, d => d.count), d => d.kr);
+
+  const L0 = layoutColumn(kanaIds, kanaTot);
+  const L1 = layoutColumn(mdIds, mdTot);
+  const L2 = layoutColumn(krIds, krTot);
+  const height = Math.max(L0.height, L1.height, L2.height) + 20;
+  const width = COL_X[2] + NODE_W + 130;
+
+  const svg = d3.select(wrap).append('svg')
+    .attr('width', width).attr('height', height);
+
+  // 列見出し
+  svg.append('text').attr('class', 'col-header').attr('x', COL_X[0]).attr('y', 18).text('歴史的仮名遣い');
+  svg.append('text').attr('class', 'col-header').attr('x', COL_X[1]).attr('y', 18).text('官話ピンイン');
+  svg.append('text').attr('class', 'col-header').attr('x', COL_X[2]).attr('y', 18).text('韓国語');
+
+  // --- リンク描画用カーソル ---
+  const srcCursor0 = new Map(kanaIds.map(id => [id, L0.pos.get(id).y0]));
+  const tgtCursor1 = new Map(mdIds.map(id => [id, L1.pos.get(id).y0]));
+  const srcCursor1 = new Map(mdIds.map(id => [id, L1.pos.get(id).y0]));
+  const tgtCursor2 = new Map(krIds.map(id => [id, L2.pos.get(id).y0]));
+
+  const linkG = svg.append('g');
+
+  filtered.forEach(r => {
+    const h = Math.max(2, r.count * UNIT_H);
+
+    // hop1: kana -> md
+    const sy0a = srcCursor0.get(r.kana); const sy1a = sy0a + h; srcCursor0.set(r.kana, sy1a);
+    const ty0a = tgtCursor1.get(r.md);   const ty1a = ty0a + h; tgtCursor1.set(r.md, ty1a);
+    const p1 = ribbonPath(COL_X[0] + NODE_W, sy0a, sy1a, COL_X[1], ty0a, ty1a);
+
+    // hop2: md -> kr
+    const sy0b = srcCursor1.get(r.md); const sy1b = sy0b + h; srcCursor1.set(r.md, sy1b);
+    const ty0b = tgtCursor2.get(r.kr); const ty1b = ty0b + h; tgtCursor2.set(r.kr, ty1b);
+    const p2 = ribbonPath(COL_X[1] + NODE_W, sy0b, sy1b, COL_X[2], ty0b, ty1b);
+
+    const tipHtml =
+      '<b>' + r.kana + ' → ' + r.md + ' → ' + r.kr + '</b><br>' +
+      '該当漢字: ' + r.count + '字　confidence: ' + r.confidence + '<br>' +
+      'lift: ' + r.lift + '　support: ' + r.support;
+
+    [p1, p2].forEach((p, i) => {
+      linkG.append('path')
+        .attr('class', 'link')
+        .attr('d', p)
+        .style('fill', i === 0 ? 'var(--kana)' : 'var(--md)')
+        .attr('opacity', 0.35)
+        .on('mousemove', evt => showTip(tipHtml, evt))
+        .on('mouseleave', hideTip);
+    });
+  });
+
+  // --- ノード描画 ---
+  function drawNodes(ids, layout, x, color, darkColor, anchorSide){
+    ids.forEach(id => {
+      const p = layout.pos.get(id);
+      svg.append('rect')
+        .attr('x', x).attr('y', p.y0)
+        .attr('width', NODE_W).attr('height', p.h)
+        .attr('rx', 3).style('fill', color)
+        .on('mousemove', evt => showTip(
+          '<b>' + id + '</b><br>' + layout.pos.get(id).h / UNIT_H + ' 字', evt))
+        .on('mouseleave', hideTip);
+      const labelX = anchorSide === 'left' ? x - 6 : x + NODE_W + 6;
+      svg.append('text')
+        .attr('class', 'node-label')
+        .attr('x', labelX).attr('y', (p.y0 + p.y1) / 2)
+        .attr('text-anchor', anchorSide === 'left' ? 'end' : 'start')
+        .attr('dominant-baseline', 'central')
+        .text(id);
+    });
+  }
+
+  drawNodes(kanaIds, L0, COL_X[0], 'var(--kana)', 'var(--kana-dark)', 'left');
+  drawNodes(mdIds, L1, COL_X[1], 'var(--md)', 'var(--md-dark)', 'right');
+  drawNodes(krIds, L2, COL_X[2], 'var(--kr)', 'var(--kr-dark)', 'right');
+}
+
+render();
+</script>
+</body>
+</html>
